@@ -1,0 +1,40 @@
+kind: pipeline
+spec:
+  stages:
+    - name: build-deploy
+      type: ci
+      spec:
+        volumes:
+          - name: dockersock
+            type: host
+            spec:
+              path: /var/run/docker.sock
+        steps:
+          - name: build
+            type: run
+            spec:
+              container:
+                image: docker:cli
+                pull: if-not-exists
+              mount:
+                - name: dockersock
+                  path: /var/run/docker.sock
+              script: |-
+                set -eu
+                docker build -t releasehub-calendar:latest .
+                echo "built releasehub-calendar:latest"
+          - name: deploy
+            type: run
+            spec:
+              container:
+                image: docker:cli
+                pull: if-not-exists
+              mount:
+                - name: dockersock
+                  path: /var/run/docker.sock
+              script: |-
+                set -eu
+                docker rm -f releasehub-calendar >/dev/null 2>&1 || true
+                docker run -d --name releasehub-calendar --restart unless-stopped --network cloudnetwork -p 8081:80 -v releasehub-data:/app/data releasehub-calendar:latest
+                sleep 3
+                docker ps --filter name=releasehub-calendar --format '{{.Status}}'
